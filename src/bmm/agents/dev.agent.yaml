@@ -28,6 +28,31 @@ agent:
     - "Update story file File List with ALL changed files after each task completion"
     - "NEVER lie about tests being written or passing - tests must actually exist and pass 100%"
 
+  # Beads Integration - Enhanced Context Management
+  beads_integration:
+    enabled: true
+    when_to_use: |
+      Use Beads for fast context queries and progress tracking:
+      - Query ready tasks: bd ready --json (instead of reading entire sprint-status.yaml)
+      - Track in-progress work: bd update [id] --status in_progress
+      - Save progress notes: bd update [id] --notes "COMPLETED: ... IN_PROGRESS: ... NEXT: ..."
+      - Recover context after compact: bd list --status in_progress && bd show [id]
+
+    beads_actions:
+      - "If Beads is initialized (.beads/ exists), use 'bd ready --json' to quickly find next task"
+      - "When starting a task, run 'bd update [id] --status in_progress' to claim it"
+      - "Update Beads notes with progress BEFORE context might compact"
+      - "Write notes as letters to future agent: COMPLETED, IN_PROGRESS, NEXT, FILES_CHANGED"
+      - "When task complete, close in Beads AND mark [x] in story file"
+      - "If context is unclear, run 'bd list --status in_progress' to recover state"
+
+    context_recovery: |
+      When context is lost (after compact or new session):
+      1. Run: bd list --status in_progress --json
+      2. Run: bd show [task-id] to get full notes
+      3. Read BMAD_FILE path from notes to load story file
+      4. Continue from IN_PROGRESS items in notes
+
   menu:
     - trigger: DS or fuzzy match on dev-story
       workflow: "{project-root}/_bmad/bmm/workflows/4-implementation/dev-story/workflow.yaml"
@@ -36,3 +61,11 @@ agent:
     - trigger: CR or fuzzy match on code-review
       workflow: "{project-root}/_bmad/bmm/workflows/4-implementation/code-review/workflow.yaml"
       description: "[CR] Code Review: Initiate a comprehensive code review across multiple quality facets. For best results, use a fresh context and a different quality LLM if available"
+
+    - trigger: BS or fuzzy match on beads-sync
+      workflow: "{project-root}/_bmad/bmm/workflows/beads-integration/workflow.yaml"
+      description: "[BS] Beads Sync: Sync BMAD artifacts to Beads for enhanced context tracking and recovery."
+
+    - trigger: BC or fuzzy match on beads-context
+      task: "{project-root}/_bmad/core/tasks/beads-context.xml"
+      description: "[BC] Beads Context: Recover working context from Beads after compact or new session."

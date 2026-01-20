@@ -219,6 +219,70 @@ injections:
         <i>MANDATORY: Before finalizing the brief, use the 'bmm-document-reviewer' subagent to ensure completeness and internal consistency.</i>
       </llm>
 
+  # ===== BEADS INTEGRATION INJECTIONS =====
+
+  # Dev Story - Beads Context Recovery
+  - file: "_bmad/bmm/workflows/4-implementation/dev-story/instructions.xml"
+    point: "beads-context-recovery"
+    requires: "beads-integration"
+    content: |
+
+      <beads-integration>
+        <critical>If Beads is available (.beads/ exists), use it for fast context queries:</critical>
+        <action>Check ready tasks: bd ready --json</action>
+        <action>Claim task: bd update [id] --status in_progress</action>
+        <action>Save progress: bd update [id] --notes "COMPLETED:... IN_PROGRESS:... NEXT:..."</action>
+        <critical>If context is lost, recover from Beads: bd list --status in_progress && bd show [id]</critical>
+      </beads-integration>
+
+  # Dev Story - Beads Progress Tracking
+  - file: "_bmad/bmm/workflows/4-implementation/dev-story/instructions.xml"
+    point: "beads-progress-tracking"
+    requires: "beads-integration"
+    content: |
+
+      <beads-progress>
+        <critical>Before context might compact, update Beads notes with current progress</critical>
+        <template>
+          bd update [task-id] --notes "
+          BMAD_FILE: [story file path]
+          COMPLETED:
+          - [what is done]
+          IN_PROGRESS:
+          - [current work]
+          NEXT:
+          - [next steps]
+          FILES_CHANGED:
+          - [list of files]
+          "
+        </template>
+      </beads-progress>
+
+  # Sprint Planning - Beads Sync
+  - file: "_bmad/bmm/workflows/4-implementation/sprint-planning/instructions.md"
+    point: "beads-sprint-sync"
+    requires: "beads-integration"
+    content: |
+
+      **Beads Sync**: After sprint planning, sync stories to Beads for enhanced tracking:
+      ```bash
+      # For each story in sprint
+      bd create "Story [key]: [title]" -t feature -p [priority]
+      ```
+
+  # Sprint Status - Beads Query
+  - file: "_bmad/bmm/workflows/4-implementation/sprint-status/instructions.md"
+    point: "beads-status-query"
+    requires: "beads-integration"
+    content: |
+
+      **Beads Quick Status**: For fast status checks, use Beads instead of reading full file:
+      ```bash
+      bd list --json                    # All issues
+      bd list --status in_progress      # In progress only
+      bd ready --json                   # Ready to work
+      ```
+
 # Subagents to copy
 subagents:
   source: "sub-agents"
@@ -240,3 +304,4 @@ subagents:
     - "technical-decisions-curator.md"
     - "data-analyst.md"
     - "trend-spotter.md"
+    - "beads-context-recovery.md"
