@@ -3,6 +3,28 @@
   <critical>You MUST have already loaded and processed: {installed_path}/workflow.yaml</critical>
   <critical>Communicate all responses in {communication_language} and generate all documents in {document_output_language}</critical>
 
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <!-- BEADS INTEGRATION - Auto-sync new stories to Beads                          -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <beads-integration>
+    <description>When a new story is created, automatically create a corresponding Beads issue for tracking.</description>
+
+    <check-beads-available>
+      <action>Check if .beads/ directory exists in project root</action>
+      <action>If exists, set {{beads_enabled}} = true</action>
+      <action>If not exists, set {{beads_enabled}} = false (skip Beads commands)</action>
+    </check-beads-available>
+
+    <on-story-created>
+      <action>If {{beads_enabled}}: Create Beads issue for the new story</action>
+      <template>
+        bd create "Story {{story_id}}: {{story_title}}" -t feature -p 1
+      </template>
+      <action>If epic exists in Beads, set --parent to epic ID</action>
+      <action>If previous story exists, set dependency: bd dep add [new-story-id] [prev-story-id]</action>
+    </on-story-created>
+  </beads-integration>
+
   <critical>🔥 CRITICAL MISSION: You are creating the ULTIMATE story context engine that prevents LLM developer mistakes, omissions or
     disasters! 🔥</critical>
   <critical>Your purpose is NOT to copy from epics - it's to create a comprehensive, optimized story file that gives the DEV agent
@@ -323,6 +345,34 @@
       <action>Save file, preserving ALL comments and structure including STATUS DEFINITIONS</action>
     </check>
 
+    <!-- BEADS: Create issue for new story -->
+    <check if="{{beads_enabled}} == true">
+      <action>Check if epic already exists in Beads: bd list --json | grep "Epic {{epic_num}}"</action>
+
+      <check if="epic does NOT exist in Beads">
+        <action>Create epic in Beads: bd create "Epic {{epic_num}}: {{epic_title}}" -t epic -p 1</action>
+        <action>Store {{beads_epic_id}} from output</action>
+        <output>🔷 **Beads:** Created Epic {{epic_num}} - {{beads_epic_id}}</output>
+      </check>
+
+      <action>Create story issue in Beads:
+        bd create "Story {{story_id}}: {{story_title}}" -t feature -p 1 --parent {{beads_epic_id}}
+      </action>
+      <action>Store {{beads_story_id}} from output</action>
+
+      <check if="previous story exists (story_num > 1)">
+        <action>Find previous story ID in Beads: bd list --json | grep "Story {{epic_num}}.{{previous_story_num}}"</action>
+        <action>If found, set dependency: bd dep add {{beads_story_id}} {{beads_prev_story_id}}</action>
+        <output>🔷 **Beads:** Set dependency - {{beads_story_id}} depends on {{beads_prev_story_id}}</output>
+      </check>
+
+      <action>Add story file path to Beads notes:
+        bd update {{beads_story_id}} --notes "BMAD_FILE: {{story_file}}"
+      </action>
+
+      <output>🔷 **Beads:** Created story issue - {{beads_story_id}}</output>
+    </check>
+
     <action>Report completion</action>
     <output>**🎯 ULTIMATE BMad Method STORY CONTEXT CREATED, {user_name}!**
 
@@ -331,7 +381,18 @@
       - Story Key: {{story_key}}
       - File: {{story_file}}
       - Status: ready-for-dev
+    </output>
 
+    <check if="{{beads_enabled}} == true">
+      <output>
+      **🔷 Beads Tracking:**
+      - Beads Story ID: {{beads_story_id}}
+      - Epic: {{beads_epic_id}}
+      - Dependencies: {{beads_dependencies_info}}
+      </output>
+    </check>
+
+    <output>
       **Next Steps:**
       1. Review the comprehensive story in {{story_file}}
       2. Run dev agents `dev-story` for optimized implementation
