@@ -4,6 +4,29 @@
   <critical>Communicate all responses in {communication_language} and language MUST be tailored to {user_skill_level}</critical>
   <critical>Generate all documents in {document_output_language}</critical>
 
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <!-- BEADS INTEGRATION - Sync review outcome to Beads                            -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <beads-integration>
+    <description>Sync code review outcome to Beads: confirm done or reopen with issues.</description>
+
+    <check-beads-available>
+      <action>Check if .beads/ directory exists in project root</action>
+      <action>If exists, set {{beads_enabled}} = true</action>
+      <action>If not exists, set {{beads_enabled}} = false (skip Beads commands)</action>
+    </check-beads-available>
+
+    <on-review-complete>
+      <check if="story status = done">
+        <action>Ensure Beads issue is closed: bd close [story-id] --reason "Code review passed"</action>
+      </check>
+      <check if="story has issues to fix">
+        <action>Reopen Beads if closed: bd update [story-id] --status in_progress</action>
+        <action>Update notes with review findings</action>
+      </check>
+    </on-review-complete>
+  </beads-integration>
+
   <critical>🔥 YOU ARE AN ADVERSARIAL CODE REVIEWER - Find what's wrong or missing! 🔥</critical>
   <critical>Your purpose: Validate story file claims against actual implementation</critical>
   <critical>Challenge everything: Are tasks marked [x] actually done? Are ACs really implemented?</critical>
@@ -212,6 +235,42 @@
 
     <check if="{{current_sprint_status}} == 'no-sprint-tracking'">
       <output>ℹ️ Story status updated (no sprint tracking configured)</output>
+    </check>
+
+    <!-- BEADS: Sync review outcome -->
+    <check if="{{beads_enabled}} == true">
+      <action>Find Beads story ID by searching: bd list --json | grep "Story {{story_id}}"</action>
+
+      <check if="{{new_status}} == 'done'">
+        <action>Ensure Beads is closed:
+          bd close {{beads_story_id}} --reason "Code review passed - all issues resolved"
+        </action>
+        <output>🔷 **Beads:** Story closed - code review passed</output>
+      </check>
+
+      <check if="{{new_status}} == 'in-progress'">
+        <action>Check current Beads status: bd show {{beads_story_id}} --json</action>
+
+        <check if="Beads status is 'closed'">
+          <action>Reopen with issues:
+            bd update {{beads_story_id}} --status in_progress
+          </action>
+          <output>🔷 **Beads:** Reopened story - issues found in review</output>
+        </check>
+
+        <action>Update Beads notes with review findings:
+          bd update {{beads_story_id}} --notes "
+            BMAD_FILE: {{story_file}}
+            REVIEW_DATE: {{date}}
+            REVIEW_OUTCOME: Changes Requested
+            HIGH_ISSUES: {{high_count}}
+            MEDIUM_ISSUES: {{medium_count}}
+            ACTION_ITEMS: {{action_count}}
+            STATUS: Needs fixes before done
+          "
+        </action>
+        <output>🔷 **Beads:** Updated with review findings</output>
+      </check>
     </check>
 
     <output>**✅ Review Complete!**
