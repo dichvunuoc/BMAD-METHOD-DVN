@@ -12,7 +12,63 @@
   <critical>Do NOT schedule a "next session" or request review pauses unless a HALT condition applies. Only Step 6 decides completion.</critical>
   <critical>User skill level ({user_skill_level}) affects conversation style ONLY, not code updates.</critical>
 
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <!-- BEADS INTEGRATION - Enhanced Context Management                              -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <beads-integration>
+    <description>Beads is a git-based issue tracker for AI agents that provides fast context queries and recovery after compact.</description>
+
+    <check-beads-available>
+      <action>Check if .beads/ directory exists in project root</action>
+      <action>If exists, set {{beads_enabled}} = true</action>
+      <action>If not exists, set {{beads_enabled}} = false (skip all Beads commands)</action>
+    </check-beads-available>
+
+    <beads-commands>
+      <on-story-start>
+        <action>If {{beads_enabled}}: Run "bd ready --json" to find ready tasks</action>
+        <action>If {{beads_enabled}}: Run "bd update [story-id] --status in_progress" to claim story</action>
+      </on-story-start>
+
+      <on-progress>
+        <action>If {{beads_enabled}}: Periodically update notes with progress</action>
+        <template>
+          bd update [story-id] --notes "
+          BMAD_FILE: {{story_file_path}}
+          COMPLETED:
+          - [completed tasks]
+          IN_PROGRESS:
+          - [current task]
+          NEXT:
+          - [remaining tasks]
+          FILES_CHANGED:
+          - [list of files]
+          "
+        </template>
+      </on-progress>
+
+      <on-story-complete>
+        <action>If {{beads_enabled}}: Run "bd close [story-id] --reason 'All tasks done, tests passing'"</action>
+      </on-story-complete>
+
+      <on-context-lost>
+        <action>If context unclear, run: bd list --status in_progress --json</action>
+        <action>Then run: bd show [id] to get full notes with progress</action>
+        <action>Read BMAD_FILE from notes to load story file</action>
+        <action>Continue from IN_PROGRESS items</action>
+      </on-context-lost>
+    </beads-commands>
+  </beads-integration>
+
   <step n="1" goal="Find next ready story and load it" tag="sprint-status">
+    <!-- BEADS: Check for ready stories first (faster than reading files) -->
+    <check if="{{beads_enabled}} == true AND {{story_path}} is NOT provided">
+      <action>Run: bd ready --json</action>
+      <action>If Beads returns ready stories, use the first one with highest priority</action>
+      <action>Extract story_key from Beads issue title or ID</action>
+      <output>🔷 **Beads:** Found ready story via bd ready</output>
+    </check>
+
     <check if="{{story_path}} is provided">
       <action>Use {{story_path}} directly</action>
       <action>Read COMPLETE story file</action>
@@ -188,6 +244,17 @@
   </step>
 
   <step n="4" goal="Mark story in-progress" tag="sprint-status">
+    <!-- BEADS: Claim story in Beads -->
+    <check if="{{beads_enabled}} == true">
+      <action>Run: bd update {{beads_story_id}} --status in_progress</action>
+      <action>Run: bd update {{beads_story_id}} --notes "
+        BMAD_FILE: {{story_file_path}}
+        STARTED: {{date}}
+        STATUS: Starting implementation
+      "</action>
+      <output>🔷 **Beads:** Claimed story {{beads_story_id}}</output>
+    </check>
+
     <check if="{{sprint_status}} file exists">
       <action>Load the FULL file: {{sprint_status}}</action>
       <action>Read all development_status entries to find {{story_key}}</action>
@@ -311,6 +378,23 @@
     </check>
 
     <action>Save the story file</action>
+
+    <!-- BEADS: Update progress notes after each task -->
+    <check if="{{beads_enabled}} == true">
+      <action>Run: bd update {{beads_story_id}} --notes "
+        BMAD_FILE: {{story_file_path}}
+        COMPLETED:
+        - {{completed_tasks_list}}
+        IN_PROGRESS:
+        - {{current_task_if_any}}
+        NEXT:
+        - {{remaining_tasks_list}}
+        FILES_CHANGED:
+        - {{files_changed_list}}
+      "</action>
+      <output>🔷 **Beads:** Progress saved</output>
+    </check>
+
     <action>Determine if more incomplete tasks remain</action>
     <action if="more tasks remain">
       <goto step="5">Next task</goto>
@@ -326,6 +410,12 @@
     <action>Confirm File List includes every changed file</action>
     <action>Execute enhanced definition-of-done validation</action>
     <action>Update the story Status to: "review"</action>
+
+    <!-- BEADS: Close story in Beads -->
+    <check if="{{beads_enabled}} == true">
+      <action>Run: bd close {{beads_story_id}} --reason "All tasks completed, tests passing, ready for review"</action>
+      <output>🔷 **Beads:** Story closed - {{beads_story_id}}</output>
+    </check>
 
     <!-- Enhanced Definition of Done Validation -->
     <action>Validate definition-of-done checklist with essential requirements:
